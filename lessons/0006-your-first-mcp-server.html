@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>06 - Your first MCP server</title>
+<style>
+:root{color-scheme:light;--ink:#203047;--muted:#52647a;--blue:#1555a0;--line:#d5dfea;--soft:#edf3fa;--green:#edf8f5}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:var(--ink);font:17px/1.65 system-ui,sans-serif}
+main{max-width:960px;margin:32px auto;padding:38px;background:white;border-radius:16px}h1,h2,h3{line-height:1.2}h1{font-size:2.2rem;margin:.5rem 0 1rem}h2{margin-top:2rem}a{color:var(--blue)}small,.muted{color:var(--muted)}
+.note,details{padding:16px;background:var(--green);border-radius:8px;margin:18px 0}.note{border-left:4px solid #22766c}summary{cursor:pointer;font-weight:650}pre{padding:18px;background:var(--soft);border-radius:8px;font:14px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}code{font-size:.92em}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}th{background:var(--soft)}fieldset{border:1px solid var(--line);border-radius:8px;padding:16px;margin:18px 0}label{display:block;margin:10px 0;cursor:pointer}textarea{width:100%;min-height:110px;font:inherit;padding:12px;border:1px solid var(--line);border-radius:8px}button{font:inherit;padding:8px 16px;background:#174f87;color:white;border:0;border-radius:6px;cursor:pointer}.feedback{font-weight:600}.path{overflow-wrap:anywhere}
+@media(max-width:650px){main{margin:0;padding:20px}h1{font-size:1.8rem}table{font-size:13px}th,td{padding:7px}}@media print{body{background:white}main{margin:0;padding:0}button,textarea{display:none}pre,tr,fieldset{break-inside:avoid}details{background:white;border:1px solid var(--line)}}
+</style>
+</head>
+<body><main>
+<small>SESSION 06 / JAVA + SPRING AI / A REAL PROCESS BOUNDARY</small>
+<h1>Your first MCP server</h1>
+<p><a href="0005-a-reliable-financial-tool.html">Previous lesson</a> &middot; <a href="0002-where-mcp-fits.html">MCP refresher</a> &middot; <a href="../reference/session-roadmap.html">Roadmap</a> &middot; <a href="../MISSION.md">Mission</a> &middot; <a href="../RESOURCES.md">Sources</a></p>
+<p><strong>Your win:</strong> discover and invoke your existing financial tool from a Java MCP client running in a different JVM. The new skill is tracing the protocol boundary, not adding more financial validation tests.</p>
+<div class="note"><strong>Start with checkpoint A and send it for review.</strong> A and B can be separate short sessions. Work in <code>ai-tooling</code>; keep the existing modules, including your separate LangChain4j experiment. Fixture data supplies the result. No Gemini key, SEC request, document parser, or model is involved.</div>
+
+<h2>Recall before opening the hints</h2>
+<ol><li>What did the local <code>ToolCallback</code> test prove, and why did it need no model?</li><li>Which application executes the Java tool when the call arrives through MCP? What changes if the client never receives a response?</li></ol>
+<textarea aria-label="Recall answers" placeholder="Explain in your own words. These notes are temporary."></textarea>
+
+<h2>One new boundary</h2>
+<pre>CLIENT JVM: a small JUnit smoke test
+  McpSyncClient
+       | JSON-RPC messages over STDIO
+       v
+SERVER JVM: McpServerApplication
+  MCP server -> ToolCallback -> EdgarDataLoaderTool -> fixture loader
+       |
+       +---- MCP result back to client</pre>
+<p>With STDIO, the client launches the server as a child process. The server reads requests from standard input and writes MCP responses to standard output. <strong>These are separate JVMs, not an ordinary method call across two objects.</strong> Inside the server, invoking your tool and loader remains ordinary Java. See the <a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio">STDIO transport specification</a>.</p>
+<p>The versioned flow used here is: initialize the connection, discover tools with <code>tools/list</code>, invoke one with <code>tools/call</code>, then close the client. The SDK handles message encoding and the initialization notification. We do not implement JSON-RPC ourselves. See <a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle">connection lifecycle</a> and <a href="https://modelcontextprotocol.io/specification/2025-11-25/server/tools">tool messages</a>.</p>
+<div class="note"><strong>STDOUT belongs to MCP.</strong> Turn off the Boot banner and send server logs to STDERR. A <code>System.out.println("Ready!")</code> in the server can corrupt the protocol stream. Printing client-side diagnostics in your test is fine.</div>
+
+<h2>Checkpoint A: compose and register the server</h2>
+<p>Keep Java 25, Spring AI <strong>2.0.0</strong>, and Boot <strong>4.1.2</strong>, matching the existing project. Current unversioned docs show newer APIs; this exercise was checked against the pinned artifacts in a temporary project. The <a href="https://docs.spring.io/spring-ai/reference/getting-started.html">compatibility guidance</a> supports Boot 4.1.x for Spring AI 2.0.x.</p>
+<ol>
+<li>In <code>ai-tooling/pom.xml</code>, import the Boot and Spring AI BOMs and add <code>org.springframework.ai:spring-ai-starter-mcp-server</code>. This is the STDIO starter. Keep the existing dependencies and <code>maven.compiler.parameters=true</code>.</li>
+<li>Create <code>org.example.mcp.McpServerApplication</code> under <code>src/main/java</code>, with a normal Boot entry point. Keep its scan rooted in <code>org.example.mcp</code>; explicitly compose the financial collaborators.</li>
+<li>Create a configuration class in that package, active only under profile <code>mcp-demo</code>. Define beans for a fixture <code>FinancialDataLoader</code>, the existing <code>EdgarDataLoaderTool</code>, and its <code>ToolCallbackProvider</code>.</li>
+<li>Create the profile properties and STDERR logging configuration below. Build the module and check that the new main class starts with the demo profile.</li>
+</ol>
+<details><summary>POM setup hint</summary>
+<p>Add a <code>spring-boot.version</code> property set to <code>4.1.2</code>. Import these BOMs under <code>dependencyManagement/dependencies</code>, following <code>chat-client/pom.xml</code>:</p>
+<pre>&lt;dependency&gt;
+  &lt;groupId&gt;org.springframework.boot&lt;/groupId&gt;
+  &lt;artifactId&gt;spring-boot-dependencies&lt;/artifactId&gt;
+  &lt;version&gt;${spring-boot.version}&lt;/version&gt;
+  &lt;type&gt;pom&lt;/type&gt;
+  &lt;scope&gt;import&lt;/scope&gt;
+&lt;/dependency&gt;
+&lt;dependency&gt;
+  &lt;groupId&gt;org.springframework.ai&lt;/groupId&gt;
+  &lt;artifactId&gt;spring-ai-bom&lt;/artifactId&gt;
+  &lt;version&gt;${spring.ai.model.version}&lt;/version&gt;
+  &lt;type&gt;pom&lt;/type&gt;
+  &lt;scope&gt;import&lt;/scope&gt;
+&lt;/dependency&gt;</pre>
+<p>Add the MCP starter to the normal dependencies without a version. The existing model dependency can use the BOM too. No web starter, model-provider starter, extra module, or Boot repackaging is needed for this lesson. The existing dependency-copy plugin already creates <code>target/lib</code> during <code>package</code>; keep the current CLI JAR manifest and launcher.</p>
+</details>
+<p>Your fixture should return ticker from the request, source <code>MCP_DEMO</code>, a synthetic source URL, and one cash-flow table. Use periods <code>2024</code> and <code>2023</code>, with free-cash-flow values <code>"0"</code> and <code>null</code>. As before, use a map that permits nulls. Log a marker and the received request to STDERR when the loader runs. Returning fewer than five requested periods is valid.</p>
+<details><summary>Registration hint: reuse the callback you already tested</summary>
+<pre>import org.springframework.ai.support.ToolCallbacks;
+import org.springframework.ai.tool.ToolCallbackProvider;
+
+@Bean
+EdgarDataLoaderTool financialTool(FinancialDataLoader loader) {
+    return new EdgarDataLoaderTool(loader);
+}
+
+@Bean
+ToolCallbackProvider financialTools(EdgarDataLoaderTool tool) {
+    return ToolCallbackProvider.from(ToolCallbacks.from(tool));
+}</pre>
+<p>Supply the fixture-loader bean yourself. Keep these bean definitions in your <code>@Configuration</code> class with <code>@Profile("mcp-demo")</code>. Merely keeping an <code>@Tool</code> method on disk does not register it with the MCP server. The starter consumes the provider's callbacks; no conversion to <code>@McpTool</code> is needed. See <a href="https://docs.spring.io/spring-ai/reference/2.0/api/mcp/mcp-stdio-sse-server-boot-starter-docs.html#_tools">callback registration</a>; exact APIs were also checked in the installed 2.0.0 JARs.</p>
+</details>
+<p>Create <code>ai-tooling/src/main/resources/application-mcp-demo.properties</code>:</p>
+<pre>spring.main.web-application-type=none
+spring.main.banner-mode=off
+spring.ai.mcp.server.name=financial-tool-learning
+spring.ai.mcp.server.version=0.1.0
+spring.ai.mcp.server.type=SYNC
+spring.ai.mcp.server.stdio=true
+logging.config=classpath:logback-mcp.xml</pre>
+<details><summary>STDERR logging configuration</summary>
+<p>Create <code>src/main/resources/logback-mcp.xml</code>. The demo profile explicitly selects it, leaving the normal CLI logging configuration separate.</p>
+<pre>&lt;configuration&gt;
+  &lt;appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender"&gt;
+    &lt;target&gt;System.err&lt;/target&gt;
+    &lt;encoder&gt;&lt;pattern&gt;%level %logger{36} - %msg%n&lt;/pattern&gt;&lt;/encoder&gt;
+  &lt;/appender&gt;
+  &lt;root level="INFO"&gt;&lt;appender-ref ref="STDERR"/&gt;&lt;/root&gt;
+&lt;/configuration&gt;</pre>
+</details>
+<p>From the repository root:</p>
+<pre>mvn -pl ai-tooling -am -DskipTests package
+java -cp 'ai-tooling/target/classes:ai-tooling/target/lib/*' \
+  org.example.mcp.McpServerApplication --spring.profiles.active=mcp-demo</pre>
+<p>The launch command is for your Bash/Linux environment. A server waiting for STDIO input has no chat prompt. Startup alone does not establish that discovery works. Stop it with Ctrl+C; in B the client will launch its own server. Do not have the client launch Maven: Maven build output would share the protocol channel.</p>
+<p><strong>Send checkpoint A for review:</strong> POM, application/configuration classes, properties/logging files, and startup output. The fixture should be the only loader bean; no live EDGAR wiring is required. Preserve constructor injection and keep request values out of singleton fields.</p>
+
+<h2>Checkpoint B: discover and call from Java</h2>
+<p>After A is reviewed, add <code>src/test/java/org/example/mcp/McpSmokeTest.java</code>. This is a plain JUnit test using the MCP Java SDK available through the starter; it does not need <code>@SpringBootTest</code>, Mockito, or a model client. The test creates a child server process.</p>
+<details><summary>Client setup hint: pinned SDK 2.0.0 signatures</summary>
+<pre>import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.transport.ServerParameters;
+import io.modelcontextprotocol.client.transport.StdioClientTransport;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
+import io.modelcontextprotocol.spec.McpSchema;
+import tools.jackson.databind.json.JsonMapper;
+import java.io.File;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+
+// Maven runs the test with ai-tooling as its working directory.
+// Set the same working directory if running this test from IntelliJ.
+var classes = Path.of("target/classes").toAbsolutePath();
+var libs = Path.of("target/lib").toAbsolutePath();
+var classpath = classes + File.pathSeparator + libs + File.separator + "*";
+var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+var parameters = ServerParameters.builder(java)
+    .args("-cp", classpath, "org.example.mcp.McpServerApplication",
+          "--spring.profiles.active=mcp-demo")
+    .build();
+var transport = new StdioClientTransport(parameters,
+    new JacksonMcpJsonMapper(new JsonMapper()));
+transport.setStdErrorHandler(System.err::println);
+
+try (var client = McpClient.sync(transport)
+        .initializationTimeout(Duration.ofSeconds(15))
+        .requestTimeout(Duration.ofSeconds(5))
+        .build()) {
+    var initialization = client.initialize();
+    var discovered = client.listTools();
+    // TODO: inspect server identity, tool name, and nested input schema.
+    // TODO: invoke the discovered tool and assert the result below.
+}</pre>
+<p>The client manages the child process through the transport; close it even when an assertion fails. Keep the wildcard inside the classpath argument for Java to expand. SDK 2.0.0 requires the explicit MCP JSON mapper here; older one-argument transport examples do not match this version. Source: <a href="https://github.com/modelcontextprotocol/java-sdk/tree/v2.0.0">MCP Java SDK v2.0.0</a>.</p>
+</details>
+<p>Construct a <code>CallToolRequest</code> with name <code>getFinancialStatements</code> and this arguments map:</p>
+<pre>Map.of("request", Map.of("ticker", " aapl ", "annualPeriods", 5))</pre>
+<details><summary>Invocation and response-inspection hint</summary>
+<pre>var result = client.callTool(new McpSchema.CallToolRequest(
+    "getFinancialStatements", arguments));
+// Inspect result.isError() and result.content().
+// The existing callback adapter returns JSON inside a TextContent block.
+var text = (McpSchema.TextContent) result.content().getFirst();
+var body = new JsonMapper().readTree(text.text());
+// TODO: assert AAPL, MCP_DEMO, "0", and JSON null.</pre>
+<p>This registration path returned <code>isError=false</code>, a text-content JSON payload, and no <code>structuredContent</code> in the checked probe. Do not expect your FinancialStatements object at the top level of the MCP envelope. Parse the text before checking its fields. A text result containing JSON is still structured financial data, but it is distinct from MCP's dedicated structured-content field.</p>
+</details>
+<table><thead><tr><th>Observation</th><th>What it establishes</th></tr></thead><tbody>
+<tr><td>Initialization identifies financial-tool-learning; discovery includes getFinancialStatements and its nested request schema.</td><td>Connection setup and registration work across the process boundary.</td></tr>
+<tr><td>Successful call returns AAPL, MCP_DEMO, "0", and null.</td><td>Request normalization and result conversion survive the MCP round trip.</td></tr>
+<tr><td>A second call uses an empty ticker; result has isError=true, and the loader marker appears only for the valid call.</td><td>Invalid record input is rejected on the server; a tool failure is not an empty success.</td></tr>
+</tbody></table>
+<p>Do not repeat every ticker/range unit test. One successful protocol round trip and one invalid-record call cover the new integration boundary. Avoid asserting the whole error sentence or stack trace: wrapper wording may change. In the checked version, invalid record input becomes an MCP error result rather than the direct Java exception you asserted in lesson 5. Client-facing error sanitization is later adapter work.</p>
+<pre># From the repository root; package first to refresh target/lib:
+mvn -pl ai-tooling -am -DskipTests package
+mvn -pl ai-tooling -am -Dtest=McpSmokeTest test</pre>
+<p>If you later change runtime dependencies, repeat package before this smoke test. These commands select ai-tooling and its parent without launching your Gemini or LangChain4j clients.</p>
+
+<h2>One failure drill, then restore</h2>
+<p>Predict the outcome, then temporarily misspell the server main class in the client's launch arguments. Run only the smoke test. Find the child JVM's startup error in STDERR and the client-side connection/initialization failure. Restore the name and rerun successfully. This is a broken connection, not an <code>isError=true</code> tool response. No extra permanent test is required.</p>
+<details><summary>If something fails</summary>
+<ul><li><strong>No tools:</strong> check the active profile and provider bean, not just the presence of <code>@Tool</code>.</li><li><strong>JSON parsing error before discovery:</strong> check server STDOUT for a banner, ordinary logs, or debug prints.</li><li><strong>Class not found:</strong> check the test working directory and run package to populate <code>target/lib</code>.</li><li><strong>Hanging initialization:</strong> inspect child STDERR, classpath, and profile; use the bounded initialization timeout rather than waiting indefinitely.</li></ul>
+</details>
+
+<h2>Quick boundary check</h2>
+<form id="quiz"><fieldset><legend>The client receives isError=true for a blank ticker. What happened?</legend>
+<label><input type="radio" name="q1" value="transport"> The connection necessarily failed before any request arrived.</label>
+<label><input type="radio" name="q1" value="server"> The server returned a tool error through the working connection.</label>
+<label><input type="radio" name="q1" value="model"> The model declined to supply financial information.</label>
+<p id="f1" class="feedback" role="status"></p></fieldset>
+<fieldset><legend>Where should a diagnostic message from the STDIO server go?</legend>
+<label><input type="radio" name="q2" value="stdout"> STDOUT, between the JSON-RPC responses.</label>
+<label><input type="radio" name="q2" value="result"> Into every successful financial result.</label>
+<label><input type="radio" name="q2" value="stderr"> STDERR, separate from the protocol output.</label>
+<p id="f2" class="feedback" role="status"></p></fieldset><button type="submit">Check answers</button></form>
+
+<h2>Recall and explain</h2>
+<ol><li>Trace the successful request. Which parts cross a process boundary, and which are Java calls inside the server?</li><li>What did this test establish beyond your local ToolCallback test? What does using a fixture still leave untested?</li><li>If the client times out, can it conclude that the loader never executed? Explain.</li></ol>
+<p><strong>Read next:</strong> the short <a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio">STDIO section of the transport specification</a>. Then explain why logs and protocol messages need separate channels. A later lesson will connect the model to this MCP client; HTTP transport and access controls can follow without replacing the domain services.</p>
+<p>Ask Codex about anything unclear. Send checkpoint A before B; the implementation remains your exercise. Quiz answers and text-box notes are temporary and are not saved or sent anywhere.</p>
+<noscript><p>Quiz self-check: the server returned a tool error; server diagnostics go to STDERR.</p></noscript>
+<script>
+document.getElementById('quiz').addEventListener('submit',function(e){e.preventDefault();const d=new FormData(this);[['q1','server','f1','Correct: a tool error result arrived over the connection.','Distinguish a returned tool error from a failure to connect.'],['q2','stderr','f2','Correct: server STDOUT carries MCP messages.','Ordinary diagnostics belong on STDERR.']].forEach(([q,a,id,yes,no])=>{document.getElementById(id).textContent=!d.get(q)?'Select an answer first.':d.get(q)===a?yes:no;});});
+</script>
+</main></body></html>

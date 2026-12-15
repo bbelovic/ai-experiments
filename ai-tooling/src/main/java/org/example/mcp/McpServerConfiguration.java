@@ -1,4 +1,4 @@
-package org.example;
+package org.example.mcp;
 
 import org.example.loader.FinancialDataLoader;
 import org.example.loader.edgar.EdgarDataLoader;
@@ -51,8 +51,10 @@ public class McpServerConfiguration {
 
     @Bean
     public ToolCallbackProvider tool() {
-        FinancialDataLoader loader = (_) -> new FinancialStatements(
-                "AAPL",
+        FinancialDataLoader loader = (request) -> {
+            System.err.println("Fixture loader invoked: " + request.ticker());
+            return new FinancialStatements(
+                request.ticker(),
                 "MCP_DEMO",
                 List.of("https://acme.com"),
                 List.of(
@@ -63,7 +65,7 @@ public class McpServerConfiguration {
                         new FinancialStatements.StatementTable("Cash Flow Statement", List.of("2024"),
                                 List.of(new FinancialStatements.StatementRow("Free cash flow", Map.of("2024", "0"))))
                 )
-        );
+        );};
         var tool = new EdgarDataLoaderTool(loader);
 
         return ToolCallbackProvider.from(ToolCallbacks.from(tool));

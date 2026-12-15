@@ -11,6 +11,7 @@
     <modules>
         <module>ai-tooling</module>
         <module>chat-client</module>
+        <module>langchain4j-chat-client</module>
     </modules>
 
     <properties>

@@ -1,13 +1,15 @@
 # Running the application
 
-Requires Java 25 and Maven. The root POM builds two modules:
+Requires Java 25 and Maven. The root POM builds three modules:
 
 - `ai-tooling`: existing financial loaders, tool wrapper, filing utilities, tests,
   and fixtures. Its runnable JAR and runtime dependencies are under `ai-tooling/target/`.
 - `chat-client`: Spring Boot module for the guided Spring AI lessons. Maven setup
   is ready; add the Spring AI BOM/provider dependency and application code in Lesson 4.
+- `langchain4j-chat-client` provides a Spring Boot 4 application for experimenting
+  with LangChain4j.
 
-Build both modules from the repository root:
+Build all modules from the repository root:
 
 ```bash
 mvn package
@@ -18,7 +20,13 @@ Build or test a single module and its reactor prerequisites:
 ```bash
 mvn -pl ai-tooling -am package
 mvn -pl chat-client -am compile
+mvn -pl langchain4j-chat-client -am package
 ```
+
+Start the LangChain4j application with `mvn -pl langchain4j-chat-client spring-boot:run`.
+The application starts without credentials. To make chat calls, add a
+[LangChain4j Spring Boot 4 provider starter](https://docs.langchain4j.dev/tutorials/spring-boot-integration/)
+and configure its chat model.
 
 After adding the chat application's entry point, launch it with
 `mvn -pl chat-client spring-boot:run`. The Boot plugin is not yet bound to

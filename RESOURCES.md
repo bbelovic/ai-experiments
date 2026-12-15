@@ -2,6 +2,23 @@
 
 Sources initially reviewed on 2026-11-04; session 4 setup sources checked on 2026-11-10. The reviewed Spring AI reference identifies itself as 2.0.2 and supports Boot 4.1.x. Lesson 4 pins Boot 4.1.2 and AI 2.0.2 with Java 25. Recheck before later upgrades; do not mix release-line configuration.
 
+## Lesson 6: first MCP server (checked 2026-12-09)
+
+Use the project's existing Spring AI 2.0.0 with Boot 4.1.2, not an automatic upgrade. Current unversioned Spring AI docs identify as 2.1.0; the /2.0/ reference currently labels itself RC2. The exact starter 2.0.0 and its MCP Java SDK 2.0.0 dependencies were downloaded and exercised in a temporary project: initialize, discover, invoke successfully, reject invalid record data, and close. No provider or SEC calls.
+
+- [MCP 2025-11-25: STDIO transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#stdio)
+  Primary reading for lesson 6: subprocess communication and separation of protocol STDOUT from diagnostic STDERR. STDIO uses separate processes, even though some Spring reference prose loosely describes it as in-process.
+- [MCP 2025-11-25: lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
+  Initialization, capability/version agreement, operation, and shutdown. This was the version negotiated in the local probe; do not confuse the SDK release number with a protocol revision.
+- [MCP 2025-11-25: tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+  tools/list, tools/call, content blocks, and tool-error results. Distinguish tool errors returned through MCP from connection failures.
+- [Spring AI: STDIO starter and callback registration](https://docs.spring.io/spring-ai/reference/2.0/api/mcp/mcp-stdio-sse-server-boot-starter-docs.html)
+  Concept reference for spring-ai-starter-mcp-server and ToolCallbackProvider registration. Exact version behavior was checked against the released artifacts rather than relying solely on this reference's current RC label.
+- [Spring AI v2.0.0: server auto-configuration source](https://github.com/spring-projects/spring-ai/blob/v2.0.0/auto-configurations/mcp/spring-ai-autoconfigure-mcp-server-common/src/main/java/org/springframework/ai/mcp/server/common/autoconfigure/McpServerAutoConfiguration.java)
+  Pinned release source for transport/server wiring.
+- [MCP Java SDK v2.0.0](https://github.com/modelcontextprotocol/java-sdk/tree/v2.0.0)
+  Release-specific Java client, transport, JSON mapper, and schema APIs. Lesson 6 uses StdioClientTransport(ServerParameters, McpJsonMapper), McpClient.sync(...), and try-with-resources.
+
 ## Knowledge
 
 - [Spring AI: Tool Calling](https://docs.spring.io/spring-ai/reference/api/tools.html)
