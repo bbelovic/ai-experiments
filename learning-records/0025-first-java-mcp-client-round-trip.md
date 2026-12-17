@@ -1,0 +1,3 @@
+# First Java MCP client round trip
+
+On 2026-12-17, the learner's McpServerApplicationTest launched the demo server as a child JVM, invoked getFinancialStatements through STDIO, parsed the TextContent JSON, and checked ticker/source metadata; both current tests passed when run individually. This demonstrates a real client/server tool round trip with lifecycle cleanup rather than only local ToolCallback invocation. The negative test still sends the nonblank ticker "invalid" and expects success, so invalid-record rejection, discovery/schema assertions, and zero/null assertions remain checkpoint B work.
