@@ -75,3 +75,12 @@ Use the project's existing Spring AI 2.0.0 with Boot 4.1.2, not an automatic upg
   Free-tier eligibility, limited model access, quotas, and the separate upgrade to paid billing. Check the learner's actual project in AI Studio.
 - [AI Studio API keys](https://aistudio.google.com/api-keys)
   Local credential setup; never share the key with the tutor or commit it to the repository.
+
+## Assistant consumes MCP
+
+- [Spring AI: MCP Client Boot Starter](https://docs.spring.io/spring-ai/reference/2.0/api/mcp/mcp-client-boot-starter-docs.html)
+  STDIO client configuration and tool callback registration for Lesson 7.
+- [Spring AI: Tool Calling](https://docs.spring.io/spring-ai/reference/2.0/api/tools.html)
+  Tool definitions, model requests, and application execution.
+- [Gemini API: Function calling](https://ai.google.dev/gemini-api/docs/function-calling)
+  The provider-side request and response sequence used in Lesson 7.

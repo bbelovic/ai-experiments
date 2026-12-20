@@ -51,7 +51,7 @@ Verified by source inspection: getFinancialStatements now returns FinancialState
 - [ ] Session 11: Enforce authorization at the server/service boundary when protected data is introduced; do not rely solely on host-side checks.
 
 ## Continuation
-Read MISSION.md, RESOURCES.md, NOTES.md, GLOSSARY.md, recent learning records, and recent lessons. Lessons 1-5 are complete, with prior concepts to revisit through practice. The next prepared lesson is 0006-your-first-mcp-server.html; start with checkpoint A. Use reference/session-roadmap.html for the planned progression.
+Read MISSION.md, RESOURCES.md, NOTES.md, GLOSSARY.md, recent learning records, and recent lessons. The next lesson is 0007-assistant-consumes-mcp.html. Start with the local callback check and then trace one Gemini tool request and answer. Use reference/session-roadmap.html for the planned progression.
 
 ## Session 4 preparation
 - Prepared lessons/0004-first-spring-ai-request.html with a guided coding exercise, staged hints, an interactive quiz, and explicit acceptance checks.
@@ -121,3 +121,8 @@ Read MISSION.md, RESOURCES.md, NOTES.md, GLOSSARY.md, recent learning records, a
 - The apparent invalid-input test sends "invalid", which passes the record's nonblank rule and is normalized to INVALID; its isError=false assertion confirms success. The fixture marker showed the loader executing for INVALID. Recommend using an empty or whitespace ticker and expecting isError=true, then observing no loader marker for that call.
 - Checkpoint B still needs server identity and discovered tool/schema observations, plus checks that the financial payload preserves "0" and null. Use a lowercase/whitespace valid input if asserting normalization across MCP.
 - Verified from execution logs and the pinned MCP 2.0.0 bytecode: callTool triggers lazy initialization through LifecycleInitializer.withInitialization. Missing an explicit initialize() call is NOT a functional bug in this version. Calling initialize() explicitly is useful to inspect/assert the server identity and negotiated protocol; do not invent a missing-handshake failure.
+
+## Session 6 checkpoint B and session 7 preparation (2026-12-20)
+
+- All three MCP cases passed offline with explicit initialization, discovery, schema types, ticker normalization, 2024 free cash flow as a JSON string, explicit null for 2023 revenue, and a blank ticker returning a tool error. The learner reproduced the broken-launch drill and shared the child JVM class-loading error and client initialization failure. The server class name was restored.
+- Lesson 7 reuses the STDIO fixture and existing Gemini configuration. The exercise isolates the new runner with a profile, checks the callback locally, and makes at most two model requests and one MCP tool execution through an explicit ChatModel flow.

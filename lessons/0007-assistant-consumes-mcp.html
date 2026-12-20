@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 7 | An assistant consumes MCP</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172a29; background: #f3f6f4; }
+  body { margin: 0; }
+  main { max-width: 46rem; margin: auto; padding: 2rem clamp(1rem, 5vw, 3rem) 4rem; background: white; }
+  h1, h2 { line-height: 1.15; }
+  h1 { font-size: clamp(2rem, 5vw, 3rem); }
+  h2 { margin-top: 2rem; }
+  p, li { line-height: 1.6; }
+  li + li { margin-top: .5rem; }
+  a { color: #075b51; }
+  code, pre { font-family: ui-monospace, monospace; }
+  pre { background: #edf4f1; padding: 1rem; overflow-x: auto; line-height: 1.5; }
+  details, fieldset { border: 1px solid #afc8c0; padding: .8rem 1rem; margin: 1rem 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  label { display: block; margin: .45rem 0; }
+  button { font: inherit; margin-top: .6rem; padding: .4rem .8rem; }
+  @media print { main { padding: 0; } pre { white-space: pre-wrap; overflow-wrap: anywhere; } }
+</style>
+</head>
+<body>
+<main>
+<p><a href="0006-your-first-mcp-server.html">Lesson 6</a> / <a href="../reference/session-roadmap.html">Roadmap</a></p>
+<h1>An assistant consumes MCP</h1>
+<p>In about 30 minutes, connect the existing Gemini client to your fixture-backed server and trace one tool request through to a sourced answer. Work in <code>chat-client</code> and reuse the <code>mcp-demo</code> profile in <code>ai-tooling</code>.</p>
+
+<h2>Recall before opening the hints</h2>
+<ol>
+  <li>In Lesson 6, who chose the tool name and built the arguments? Who executed the loader?</li>
+  <li>Why might a client timeout leave you unsure whether the loader ran?</li>
+</ol>
+<p>In this lesson Gemini proposes the tool name and arguments. Your Java application executes the request through an MCP callback. The fixture runs in the child JVM and the application sends the returned data to Gemini for the answer. Follow the tool request and its response separately from the answer text. <a href="https://docs.spring.io/spring-ai/reference/2.0/api/tools.html">Spring AI tool calling reference</a></p>
+
+<h2>Connect and test the callback locally</h2>
+<ol>
+  <li>Package <code>ai-tooling</code> to prepare the child JVM classpath. In <code>chat-client/pom.xml</code>, add <code>org.springframework.ai:spring-ai-starter-mcp-client</code> under the existing Spring AI BOM.</li>
+  <li>Create a <code>lesson7</code> profile in <code>chat-client</code>. Configure one synchronous STDIO connection. Reuse the Java command, main class, and <code>mcp-demo</code> argument from your Lesson 6 test. Use absolute paths for the server classpath so it resolves when Maven runs the client module. Use a Java 25 executable.</li>
+  <li>Add a runner for <code>lesson7</code> and scope the existing <code>AiRunner</code> to <code>!lesson7</code>. In your new runner, inject the <code>ToolCallbackProvider</code>, inspect its callbacks, and identify the one whose definition corresponds to <code>getFinancialStatements</code>. Save its advertised name for the model step.</li>
+  <li>Call that callback once with <code>{"request":{"ticker":"AAPL","annualPeriods":1}}</code>. Inspect the output for the demo source URL and 2024 free cash flow of <code>"0"</code>. This check uses Java and the fixture. The existing Boot Gemini configuration still needs its environment variables at startup. Remove the direct callback invocation before the model run so later loader activity comes from the model's request.</li>
+</ol>
+<details><summary>STDIO configuration hint</summary>
+<p>Put settings like these in <code>chat-client/src/main/resources/application-lesson7.properties</code>. Replace the example paths. Use your platform's classpath separator, which is <code>:</code> on Linux.</p>
+<pre>spring.ai.mcp.client.type=SYNC
+spring.ai.mcp.client.request-timeout=5s
+spring.ai.mcp.client.stdio.connections.financial.command=/absolute/path/to/java
+spring.ai.mcp.client.stdio.connections.financial.args[0]=-cp
+spring.ai.mcp.client.stdio.connections.financial.args[1]=/absolute/repo/ai-tooling/target/classes:/absolute/repo/ai-tooling/target/lib/*
+spring.ai.mcp.client.stdio.connections.financial.args[2]=org.example.mcp.McpServerApplication
+spring.ai.mcp.client.stdio.connections.financial.args[3]=--spring.profiles.active=mcp-demo</pre>
+<p>Inspect <code>callback.getToolDefinition().name()</code> and <code>inputSchema()</code> before choosing the callback. The name Spring AI advertises to the model can include a prefix. <a href="https://docs.spring.io/spring-ai/reference/2.0/api/mcp/mcp-client-boot-starter-docs.html">Spring AI MCP Client Boot Starter</a></p>
+</details>
+<pre>mvn -o -pl ai-tooling -am -DskipTests package
+mvn -pl chat-client spring-boot:run -Dspring-boot.run.profiles=lesson7</pre>
+
+<h2>Let Gemini request the tool</h2>
+<p>Ask <strong>What was AAPL's free cash flow for 2024 in the demo data? Use the financial tool and include the source URL.</strong> In the system message, tell Gemini to use the returned data and say when a value is unavailable. Leave the fixture values out of the prompt.</p>
+<ol>
+  <li>Make the first request with the discovered finance callback as the only advertised tool. Inspect the returned assistant message for one tool call. Log the tool name and arguments locally.</li>
+  <li>Execute one call only if the requested name matches the advertised callback. Stop this exercise run if there are zero or multiple requests, or the name differs. Inspect the resulting tool message for the value and source URL.</li>
+  <li>Send the conversation history with the tool response back to Gemini. Read the final answer. If this second response requests another tool call, stop and inspect it. This bounds the exercise to two model requests and one tool execution.</li>
+</ol>
+<details><summary>Java API hints for an explicit two-request flow</summary>
+<p>Inject the configured <code>ChatModel</code> into the lesson runner. This gives you control of the two calls and lets you read the first response before executing anything. You can continue using <code>ChatClient</code> in the original runner.</p>
+<pre>var options = ToolCallingChatOptions.builder()
+        .toolCallbacks(financialCallback)
+        .build();
+var prompt = new Prompt(List.of(systemMessage, userMessage), options);
+var firstResponse = chatModel.call(prompt);
+// Inspect firstResponse.getResult().getOutput().getToolCalls().
+// Verify the response contains exactly one call with the advertised name.
+
+var execution = ToolCallingManager.builder().build()
+        .executeToolCalls(prompt, firstResponse);
+// Inspect the ToolResponseMessage at the end of conversationHistory().
+
+var finalResponse = chatModel.call(new Prompt(execution.conversationHistory(), options));
+// Check for a final answer. Stop if the model asks to call a tool again.</pre>
+<p><code>Prompt</code> comes from <code>org.springframework.ai.chat.prompt</code>. <code>ToolCallingChatOptions</code> and <code>ToolCallingManager</code> come from <code>org.springframework.ai.model.tool</code>. Run with your existing <code>GEMINI_API_KEY</code> and a <code>GEMINI_MODEL</code> that supports function calling. <a href="https://ai.google.dev/gemini-api/docs/function-calling">Gemini function calling</a></p>
+</details>
+
+<h2>Check the trace</h2>
+<ul>
+  <li>The first response asks for the advertised tool with a nested request for AAPL. The fixture loader runs once during the model exercise.</li>
+  <li>The tool response supplies 2024 free cash flow as <code>"0"</code> and the fixture's source URL. The final answer gives zero, identifies the data as a demo, and cites <code>https://acme.com</code>.</li>
+  <li>If discovery fails, start with the child command and profile. If the callback works locally but the first model response has no tool call, inspect the model configuration and which callback you advertised. If the tool result is correct but the final answer differs, inspect the conversation history sent on the second request.</li>
+</ul>
+<form id="practice">
+  <fieldset>
+    <legend>The callback output contains zero. Gemini's final answer says the value was unavailable. What do you inspect next?</legend>
+    <label><input type="radio" name="answer" value="launch" required> The launch command and Java classpath.</label>
+    <label><input type="radio" name="answer" value="history"> The tool response in the second request and the final answer.</label>
+    <label><input type="radio" name="answer" value="registration"> The server's tool registration and discovered schema.</label>
+    <button type="submit">Check answer</button>
+    <p id="feedback" role="status" aria-live="polite"></p>
+  </fieldset>
+</form>
+<p>Explain from memory who proposes the tool call, who executes it, and which observation tells you the final answer used the tool result. Read the first section of the <a href="https://ai.google.dev/gemini-api/docs/function-calling">Gemini function calling guide</a>, then ask Codex about any part of your actual trace that is unclear.</p>
+<noscript><p>Practice self-check. Inspect the result message sent in the second request and compare it with the generated answer.</p></noscript>
+</main>
+<script>
+  const form = document.getElementById('practice');
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const answer = new FormData(form).get('answer');
+    document.getElementById('feedback').textContent = answer === 'history'
+      ? 'Correct. Check that the second request included the tool result, then compare the answer with it.'
+      : 'The callback already returned zero. Look at what the application passed back to Gemini and how Gemini used it.';
+  });
+</script>
+</body>
+</html>
